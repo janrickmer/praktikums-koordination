@@ -39,7 +39,7 @@ Klassen, Praktikumsbesuche, Videocalls und Termine.
 * Klassen anlegen (erst Jahrgang, dann Name → Beitrittscode wird erzeugt)
 * Schülerliste je Klasse, sortierbar nach Nachname, Entfernung und Betrieb; Koffer-Symbol in der
   ersten Spalte bei abweichender Unterkunft
-* Unter der Schülerliste: **CSV-Datei für Google My Maps** mit Name, Praktikumsbetrieb und Adresse aller
+* Unter der Schülerliste: **CSV-Datei für Google My Maps** mit den Spalten „Name“ (Praktikumsbetrieb in Klammern) und „Beschreibung“ (Adresse) für alle
   Schüler, deren Format (Besuch/Gespräch) noch nicht festgelegt ist – zum Planen der Besuche auf einer Karte
 * Klassenteam als „Wortwolke“: häufiger genannte Kürzel sind größer; Klick zeigt die Schüler
 * Pro Schüler: Präsenz (durch mich / durch andere Lehrkraft) oder Videocall, individuelle Nachricht, Termin

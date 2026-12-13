@@ -229,15 +229,15 @@ assert.match(await teacher.textContent('.map-export'), /Nicht enthalten, weil PL
 const csv1 = await downloadMapCsv(teacher, 'mymaps-1.csv');
 assert.equal(csv1.name, 'Praktikumsorte_9b_Format_offen.csv');
 assert.equal(csv1.text, [
-  '"Name","Praktikumsbetrieb","Adresse","Klasse"',
-  '"Lea Albrecht","Zahnarztpraxis Dr. Weiß","34225 Baunatal, Deutschland","9b"',
-  '"Max Mustermann","Autohaus Kassel GmbH","Werkstraße 5, 34117 Kassel, Deutschland","9b"',
-  '"Şenol Yılmaz","Bäckerei Ölçer","Holländische Str. 1, 34127 Kassel, Deutschland","9b"',
+  '"Name","Beschreibung"',
+  '"Lea Albrecht (Zahnarztpraxis Dr. Weiß)","34225 Baunatal, Deutschland"',
+  '"Max Mustermann (Autohaus Kassel GmbH)","Werkstraße 5, 34117 Kassel, Deutschland"',
+  '"Şenol Yılmaz (Bäckerei Ölçer)","Holländische Str. 1, 34127 Kassel, Deutschland"',
   '',
 ].join('\r\n'));
 await teacher.click('.map-export__help summary');
 await shot(teacher, '03b-lehrkraft-mymaps-export');
-log('CSV für Google My Maps: nur Format „noch nicht festgelegt“, eine Adressspalte, Umlaute in UTF-8');
+log('CSV für Google My Maps: nur Format „noch nicht festgelegt“, Spalten Name (mit Betrieb) und Beschreibung (Adresse), UTF-8');
 
 const sizes = await teacher.$$eval('.cloud__item', (bs) => Object.fromEntries(bs.map((b) => [b.dataset.kuerzel, parseFloat(b.style.fontSize)])));
 assert.ok(sizes.FEI > sizes['MÜL'] && sizes['MÜL'] > sizes.SCH, JSON.stringify(sizes));
@@ -293,7 +293,7 @@ assert.match(await teacher.textContent('.map-export'), /noch nicht festgelegt is
 assert.equal(await teacher.locator('.map-export .text-danger').count(), 0);
 const csv2 = await downloadMapCsv(teacher, 'mymaps-2.csv');
 assert.equal(csv2.text.trim().split('\r\n').length, 2);
-assert.match(csv2.text, /"Şenol Yılmaz","Bäckerei Ölçer"/);
+assert.match(csv2.text, /"Şenol Yılmaz \(Bäckerei Ölçer\)","Holländische Str\. 1, 34127 Kassel, Deutschland"/);
 log('CSV für Google My Maps enthält nach dem Festlegen nur noch die offenen Schüler');
 
 await teacher.click('[data-toggle-panel="me"]');

@@ -736,12 +736,14 @@ function csvCell(v) {
   return `"${t.replace(/"/g, '""')}"`;
 }
 
-function myMapsCsv(rows, cls) {
-  const lines = [
-    ['Name', 'Praktikumsbetrieb', 'Adresse', 'Klasse'],
-    ...rows.map((s) => [fullName(s), s.company_name, mapAddress(s), cls.name]),
-  ];
-  return `﻿${lines.map((r) => r.map(csvCell).join(',')).join('\r\n')}\r\n`;
+// Nur die beiden Spalten, die My Maps erlaubt: "Name" und "Beschreibung".
+// Der Betrieb steht in Klammern hinter dem Namen, z. B. "Max Mustermann (Volkswagen Baunatal)";
+// die Beschreibung enthält die Adresse, über die My Maps die Markierung platziert.
+const mapTitle = (s) => (trimmed(s.company_name) ? `${fullName(s)} (${trimmed(s.company_name)})` : fullName(s));
+
+function myMapsCsv(rows) {
+  const lines = [['Name', 'Beschreibung'], ...rows.map((s) => [mapTitle(s), mapAddress(s)])];
+  return `\uFEFF${lines.map((r) => r.map(csvCell).join(',')).join('\r\n')}\r\n`;
 }
 
 function mapExport(students) {
@@ -753,7 +755,7 @@ function mapExport(students) {
         <p class="map-export__title">${icon('pin', { size: 17 })} Praktikumsorte auf einer Karte (Google My Maps)</p>
         <p class="small muted">${none === 0
           ? 'Bei allen Schülerinnen und Schülern ist das Format für Besuch bzw. Gespräch bereits festgelegt.'
-          : `Die CSV-Datei enthält Name, Praktikumsbetrieb und Adresse aller, bei denen das Format für Besuch bzw. Gespräch noch nicht festgelegt ist (aktuell: ${rows.length}).`}</p>
+          : `Die CSV-Datei enthält in den Spalten „Name“ und „Beschreibung“ den Namen (mit dem Praktikumsbetrieb in Klammern) und die Adresse aller, bei denen das Format für Besuch bzw. Gespräch noch nicht festgelegt ist (aktuell: ${rows.length}).`}</p>
         ${withoutPlace.length ? html`<p class="small text-danger">${icon('alert', { size: 14 })} Nicht enthalten, weil PLZ und Ort fehlen: ${withoutPlace.map(fullName).join(', ')}</p>` : ''}
       </div>
       <button type="button" class="btn" id="mymaps-csv" ${raw(rows.length ? '' : 'disabled')}>${icon('download', { size: 17 })} CSV-Datei herunterladen</button>
@@ -763,7 +765,7 @@ function mapExport(students) {
       <ol class="steps small">
         <li>Unter <span class="nowrap">mymaps.google.com</span> eine neue Karte erstellen.</li>
         <li>In der Ebene links auf „Importieren“ klicken und die CSV-Datei auswählen.</li>
-        <li>Zum Platzieren der Markierungen nur die Spalte „Adresse“ ankreuzen.</li>
+        <li>Zum Platzieren der Markierungen die Spalte „Beschreibung“ ankreuzen (sie enthält die Adresse).</li>
         <li>Als Titel der Markierungen die Spalte „Name“ wählen.</li>
       </ol>
       <p class="small muted">Die Datei enthält Namen von Schülerinnen und Schülern: Teile die Karte nicht öffentlich.</p>
@@ -935,7 +937,7 @@ async function renderClass(main, classId, query, cached = null) {
   const csvBtn = $('#mymaps-csv');
   if (csvBtn) csvBtn.addEventListener('click', () => {
     const { rows } = mapRows(data.students);
-    download(`Praktikumsorte ${cls.name} Format offen.csv`, myMapsCsv(rows, cls), 'text/csv;charset=utf-8');
+    download(`Praktikumsorte ${cls.name} Format offen.csv`, myMapsCsv(rows), 'text/csv;charset=utf-8');
     toast(`CSV-Datei mit ${rows.length} Praktikumsort${rows.length === 1 ? '' : 'en'} heruntergeladen.`);
   });
 
