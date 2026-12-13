@@ -52,6 +52,15 @@ async function gotoHash(page, hash, waitFor) {
     throw e;
   }
 }
+// CSV-Download für Google My Maps auslösen und Inhalt (ohne BOM) zurückgeben
+async function downloadMapCsv(page, name) {
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#mymaps-csv')]);
+  const file = path.join(SHOTS, name);
+  await dl.saveAs(file);
+  const buf = await readFile(file);
+  assert.deepEqual([...buf.subarray(0, 3)], [0xef, 0xbb, 0xbf], 'CSV beginnt mit UTF-8-BOM');
+  return { name: dl.suggestedFilename(), text: buf.subarray(3).toString('utf8') };
+}
 const gotoClasses = (page) => gotoHash(page, '#/lehrkraft', 'h1:has-text("Meine Klassen")');
 
 async function passGate(page) {
@@ -215,6 +224,21 @@ await expectRows(['Becker, Tom', 'Mustermann, Max', 'Yılmaz, Şenol', 'Albrecht
 await teacher.selectOption('#sort-select', 'name');
 log('Schülerliste mit Koffer-Symbol; Sortierung nach Name, km und Betrieb korrekt');
 
+// Alle vier haben noch kein Format; Tom hat weder PLZ noch Ort und fehlt deshalb in der Datei
+assert.match(await teacher.textContent('.map-export'), /Nicht enthalten, weil PLZ und Ort fehlen: Tom Becker/);
+const csv1 = await downloadMapCsv(teacher, 'mymaps-1.csv');
+assert.equal(csv1.name, 'Praktikumsorte_9b_Format_offen.csv');
+assert.equal(csv1.text, [
+  '"Name","Praktikumsbetrieb","Adresse","Klasse"',
+  '"Lea Albrecht","Zahnarztpraxis Dr. Weiß","34225 Baunatal, Deutschland","9b"',
+  '"Max Mustermann","Autohaus Kassel GmbH","Werkstraße 5, 34117 Kassel, Deutschland","9b"',
+  '"Şenol Yılmaz","Bäckerei Ölçer","Holländische Str. 1, 34127 Kassel, Deutschland","9b"',
+  '',
+].join('\r\n'));
+await teacher.click('.map-export__help summary');
+await shot(teacher, '03b-lehrkraft-mymaps-export');
+log('CSV für Google My Maps: nur Format „noch nicht festgelegt“, eine Adressspalte, Umlaute in UTF-8');
+
 const sizes = await teacher.$$eval('.cloud__item', (bs) => Object.fromEntries(bs.map((b) => [b.dataset.kuerzel, parseFloat(b.style.fontSize)])));
 assert.ok(sizes.FEI > sizes['MÜL'] && sizes['MÜL'] > sizes.SCH, JSON.stringify(sizes));
 assert.deepEqual(await teacher.$$eval('.cloud__item', (bs) => bs.map((b) => b.firstChild.textContent)), ['FEI', 'KRA', 'MÜL', 'SCH']);
@@ -263,6 +287,14 @@ const warn = await teacher.textContent('.notice--danger');
 assert.match(warn, /Praktikumsbesuche durch mich:.*Tom Becker, Max Mustermann/s);
 assert.match(warn, /Videocall:.*Lea Albrecht/s);
 log('Roter Hinweis: Schüler ohne Information werden oben aufgeführt');
+
+// Nach dem Festlegen bleibt nur Şenol übrig
+assert.match(await teacher.textContent('.map-export'), /noch nicht festgelegt ist \(aktuell: 1\)/);
+assert.equal(await teacher.locator('.map-export .text-danger').count(), 0);
+const csv2 = await downloadMapCsv(teacher, 'mymaps-2.csv');
+assert.equal(csv2.text.trim().split('\r\n').length, 2);
+assert.match(csv2.text, /"Şenol Yılmaz","Bäckerei Ölçer"/);
+log('CSV für Google My Maps enthält nach dem Festlegen nur noch die offenen Schüler');
 
 await teacher.click('[data-toggle-panel="me"]');
 await teacher.waitForSelector('#message-panel');

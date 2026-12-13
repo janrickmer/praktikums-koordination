@@ -707,6 +707,70 @@ function teamCloud(students) {
     </section>`;
 }
 
+// ---------------------------------------------------------------------
+//  CSV für Google My Maps: Praktikumsorte der Schüler/-innen, deren
+//  Format (Besuch/Gespräch) noch nicht festgelegt ist
+// ---------------------------------------------------------------------
+const trimmed = (v) => String(v ?? '').trim();
+const hasPlace = (s) => !!(trimmed(s.company_zip) || trimmed(s.company_city));
+
+// Eine Adressspalte genügt My Maps zum Platzieren der Markierung.
+// Bei deutscher PLZ (5 Ziffern) wird das Land ergänzt, damit die Adresse eindeutig ist.
+function mapAddress(s) {
+  const zip = trimmed(s.company_zip);
+  const parts = [trimmed(s.company_street), [zip, trimmed(s.company_city)].filter(Boolean).join(' ')].filter(Boolean);
+  if (/^\d{5}$/.test(zip)) parts.push('Deutschland');
+  return parts.join(', ');
+}
+
+function mapRows(students) {
+  const open = sortStudents(students.filter((s) => visitKind(s) === 'none'), 'name');
+  return { rows: open.filter(hasPlace), withoutPlace: open.filter((s) => !hasPlace(s)) };
+}
+
+// CSV nach RFC 4180: UTF-8, Komma als Trennzeichen, jede Zelle in Anführungszeichen.
+// Werte, die mit = + - @ beginnen, bekommen ein ' davor, damit Tabellenprogramme sie nicht als Formel ausführen.
+function csvCell(v) {
+  let t = trimmed(v).replace(/[\r\n\t]+/g, ' ');
+  if (/^[=+\-@]/.test(t)) t = `'${t}`;
+  return `"${t.replace(/"/g, '""')}"`;
+}
+
+function myMapsCsv(rows, cls) {
+  const lines = [
+    ['Name', 'Praktikumsbetrieb', 'Adresse', 'Klasse'],
+    ...rows.map((s) => [fullName(s), s.company_name, mapAddress(s), cls.name]),
+  ];
+  return `﻿${lines.map((r) => r.map(csvCell).join(',')).join('\r\n')}\r\n`;
+}
+
+function mapExport(students) {
+  const { rows, withoutPlace } = mapRows(students);
+  const none = rows.length + withoutPlace.length;
+  return html`<div class="map-export">
+    <div class="map-export__row">
+      <div class="map-export__text">
+        <p class="map-export__title">${icon('pin', { size: 17 })} Praktikumsorte auf einer Karte (Google My Maps)</p>
+        <p class="small muted">${none === 0
+          ? 'Bei allen Schülerinnen und Schülern ist das Format für Besuch bzw. Gespräch bereits festgelegt.'
+          : `Die CSV-Datei enthält Name, Praktikumsbetrieb und Adresse aller, bei denen das Format für Besuch bzw. Gespräch noch nicht festgelegt ist (aktuell: ${rows.length}).`}</p>
+        ${withoutPlace.length ? html`<p class="small text-danger">${icon('alert', { size: 14 })} Nicht enthalten, weil PLZ und Ort fehlen: ${withoutPlace.map(fullName).join(', ')}</p>` : ''}
+      </div>
+      <button type="button" class="btn" id="mymaps-csv" ${raw(rows.length ? '' : 'disabled')}>${icon('download', { size: 17 })} CSV-Datei herunterladen</button>
+    </div>
+    ${rows.length ? html`<details class="map-export__help">
+      <summary>So importierst du die Datei in Google My Maps</summary>
+      <ol class="steps small">
+        <li>Unter <span class="nowrap">mymaps.google.com</span> eine neue Karte erstellen.</li>
+        <li>In der Ebene links auf „Importieren“ klicken und die CSV-Datei auswählen.</li>
+        <li>Zum Platzieren der Markierungen nur die Spalte „Adresse“ ankreuzen.</li>
+        <li>Als Titel der Markierungen die Spalte „Name“ wählen.</li>
+      </ol>
+      <p class="small muted">Die Datei enthält Namen von Schülerinnen und Schülern: Teile die Karte nicht öffentlich.</p>
+    </details>` : ''}
+  </div>`;
+}
+
 async function renderClass(main, classId, query, cached = null) {
   if (classUi.classId !== classId) Object.assign(classUi, { classId, panel: null, kuerzel: null });
   if (query && ['me', 'video'].includes(query.get('panel'))) classUi.panel = query.get('panel');
@@ -780,7 +844,8 @@ async function renderClass(main, classId, query, cached = null) {
               </tbody>
             </table>
           </div>
-          <p class="pad small muted legend">${suitcaseIcon()} wohnt während des Praktikums woanders als an der eigenen Adresse · <span class="legend__margin"></span> roter Rand: Angaben fehlen noch</p>`}
+          <p class="pad small muted legend">${suitcaseIcon()} wohnt während des Praktikums woanders als an der eigenen Adresse · <span class="legend__margin"></span> roter Rand: Angaben fehlen noch</p>
+          ${mapExport(data.students)}`}
       </section>
 
       ${teamCloud(data.students)}
@@ -866,6 +931,13 @@ async function renderClass(main, classId, query, cached = null) {
     toast('Die individuelle Nachricht wurde entfernt.');
     await refresh();
   })));
+
+  const csvBtn = $('#mymaps-csv');
+  if (csvBtn) csvBtn.addEventListener('click', () => {
+    const { rows } = mapRows(data.students);
+    download(`Praktikumsorte ${cls.name} Format offen.csv`, myMapsCsv(rows, cls), 'text/csv;charset=utf-8');
+    toast(`CSV-Datei mit ${rows.length} Praktikumsort${rows.length === 1 ? '' : 'en'} heruntergeladen.`);
+  });
 
   const coverForm = $('#cover-form');
   coverForm.addEventListener('submit', (e) => {

@@ -568,6 +568,25 @@ body[data-band="ink"] .btn--band-solid { color: #1d2633; }
 .legend { display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; }
 .legend .icon { color: var(--cover-ink); }
 .legend__margin { display: inline-block; width: 2px; height: 1em; background: var(--red-line); margin-left: 0.2rem; }
+/* Export der Praktikumsorte für Google My Maps (unter der Schülerliste) */
+.map-export { border-top: 1px solid var(--line); padding: 0.9rem 1.35rem 1rem; background: var(--sheet-2); }
+.map-export__row { display: flex; align-items: center; gap: 0.75rem 1.25rem; flex-wrap: wrap; }
+.map-export__text { flex: 1 1 22rem; min-width: 0; }
+.map-export__text p { margin: 0; }
+.map-export__text p + p { margin-top: 0.3rem; }
+.map-export__title { display: flex; align-items: center; gap: 0.45rem; font-weight: 600; }
+.map-export__title .icon { color: var(--cover-ink); flex: none; }
+.map-export__text .text-danger { display: flex; align-items: flex-start; gap: 0.35rem; }
+.map-export__text .text-danger .icon { flex: none; margin-top: 0.2em; }
+.map-export__row > .btn { flex: none; }
+.map-export__help { margin-top: 0.75rem; }
+.map-export__help summary { cursor: pointer; font-size: 0.9rem; color: var(--cover-ink); width: fit-content; }
+.map-export__help .steps { margin-top: 0.55rem; }
+.map-export__help p { margin: 0.55rem 0 0; }
+@media (max-width: 520px) {
+  .map-export { padding-inline: 1rem; }
+  .map-export__row > .btn { width: 100%; justify-content: center; }
+}
 .lodging-flag { display: flex; align-items: center; gap: 0.45rem; color: var(--cover-ink); font-weight: 600; }
 
 /* Nachrichten-Fenster */
