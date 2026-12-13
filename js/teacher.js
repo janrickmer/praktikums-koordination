@@ -728,12 +728,14 @@ function mapRows(students) {
   return { rows: open.filter(hasPlace), withoutPlace: open.filter((s) => !hasPlace(s)) };
 }
 
-// CSV nach RFC 4180: UTF-8, Komma als Trennzeichen, jede Zelle in Anführungszeichen.
+// CSV so schlicht wie möglich, damit My Maps die Spalten genau als "Name" und "Beschreibung" erkennt:
+// UTF-8 ohne BOM, Komma als Trennzeichen, nur \n als Zeilenende, Kopfzeile ohne Anführungszeichen;
+// Anführungszeichen nur bei Werten mit Komma oder Anführungszeichen (z. B. Adressen).
 // Werte, die mit = + - @ beginnen, bekommen ein ' davor, damit Tabellenprogramme sie nicht als Formel ausführen.
 function csvCell(v) {
   let t = trimmed(v).replace(/[\r\n\t]+/g, ' ');
   if (/^[=+\-@]/.test(t)) t = `'${t}`;
-  return `"${t.replace(/"/g, '""')}"`;
+  return /[",]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
 }
 
 // Nur die beiden Spalten, die My Maps erlaubt: "Name" und "Beschreibung".
@@ -743,7 +745,7 @@ const mapTitle = (s) => (trimmed(s.company_name) ? `${fullName(s)} (${trimmed(s.
 
 function myMapsCsv(rows) {
   const lines = [['Name', 'Beschreibung'], ...rows.map((s) => [mapTitle(s), mapAddress(s)])];
-  return `\uFEFF${lines.map((r) => r.map(csvCell).join(',')).join('\r\n')}\r\n`;
+  return lines.map((r) => r.map(csvCell).join(',')).join('\n');
 }
 
 function mapExport(students) {

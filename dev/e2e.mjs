@@ -52,14 +52,16 @@ async function gotoHash(page, hash, waitFor) {
     throw e;
   }
 }
-// CSV-Download für Google My Maps auslösen und Inhalt (ohne BOM) zurückgeben
+// CSV-Download für Google My Maps auslösen und Inhalt zurückgeben
 async function downloadMapCsv(page, name) {
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#mymaps-csv')]);
   const file = path.join(SHOTS, name);
   await dl.saveAs(file);
   const buf = await readFile(file);
-  assert.deepEqual([...buf.subarray(0, 3)], [0xef, 0xbb, 0xbf], 'CSV beginnt mit UTF-8-BOM');
-  return { name: dl.suggestedFilename(), text: buf.subarray(3).toString('utf8') };
+  // Genau zwei Spalten, keine unsichtbaren Zeichen (kein BOM, kein \r, keine Anführungszeichen in der Kopfzeile)
+  assert.ok(buf.subarray(0, 18).equals(Buffer.from('Name,Beschreibung\n')), `Kopfzeile: ${JSON.stringify(buf.subarray(0, 24).toString('latin1'))}`);
+  assert.equal(buf.includes(0x0d), false, 'kein \\r in der Datei');
+  return { name: dl.suggestedFilename(), text: buf.toString('utf8') };
 }
 const gotoClasses = (page) => gotoHash(page, '#/lehrkraft', 'h1:has-text("Meine Klassen")');
 
@@ -229,12 +231,11 @@ assert.match(await teacher.textContent('.map-export'), /Nicht enthalten, weil PL
 const csv1 = await downloadMapCsv(teacher, 'mymaps-1.csv');
 assert.equal(csv1.name, 'Praktikumsorte_9b_Format_offen.csv');
 assert.equal(csv1.text, [
-  '"Name","Beschreibung"',
-  '"Lea Albrecht (Zahnarztpraxis Dr. Weiß)","34225 Baunatal, Deutschland"',
-  '"Max Mustermann (Autohaus Kassel GmbH)","Werkstraße 5, 34117 Kassel, Deutschland"',
-  '"Şenol Yılmaz (Bäckerei Ölçer)","Holländische Str. 1, 34127 Kassel, Deutschland"',
-  '',
-].join('\r\n'));
+  'Name,Beschreibung',
+  'Lea Albrecht (Zahnarztpraxis Dr. Weiß),"34225 Baunatal, Deutschland"',
+  'Max Mustermann (Autohaus Kassel GmbH),"Werkstraße 5, 34117 Kassel, Deutschland"',
+  'Şenol Yılmaz (Bäckerei Ölçer),"Holländische Str. 1, 34127 Kassel, Deutschland"',
+].join('\n'));
 await teacher.click('.map-export__help summary');
 await shot(teacher, '03b-lehrkraft-mymaps-export');
 log('CSV für Google My Maps: nur Format „noch nicht festgelegt“, Spalten Name (mit Betrieb) und Beschreibung (Adresse), UTF-8');
@@ -292,8 +293,7 @@ log('Roter Hinweis: Schüler ohne Information werden oben aufgeführt');
 assert.match(await teacher.textContent('.map-export'), /noch nicht festgelegt ist \(aktuell: 1\)/);
 assert.equal(await teacher.locator('.map-export .text-danger').count(), 0);
 const csv2 = await downloadMapCsv(teacher, 'mymaps-2.csv');
-assert.equal(csv2.text.trim().split('\r\n').length, 2);
-assert.match(csv2.text, /"Şenol Yılmaz \(Bäckerei Ölçer\)","Holländische Str\. 1, 34127 Kassel, Deutschland"/);
+assert.equal(csv2.text, 'Name,Beschreibung\nŞenol Yılmaz (Bäckerei Ölçer),"Holländische Str. 1, 34127 Kassel, Deutschland"');
 log('CSV für Google My Maps enthält nach dem Festlegen nur noch die offenen Schüler');
 
 await teacher.click('[data-toggle-panel="me"]');
