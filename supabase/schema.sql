@@ -517,18 +517,51 @@ begin
   return jsonb_build_object('ok', true);
 end $$;
 
+-- Profil = Benutzerkonto: Vorname, Nachname und E-Mail-Adresse gelten für das ganze Konto
+-- (die E-Mail-Adresse auch für die Anmeldung). Der Anzeigename (z. B. "Frau Muster") ist freiwillig;
+-- leer bedeutet "Vorname Nachname". Eine neue E-Mail-Adresse muss mit dem Passwort bestätigt werden.
+drop function if exists public.teacher_update_profile(text, text, text, text);
 create or replace function public.teacher_update_profile(
-  p_token text, p_contact_name text, p_contact_email text, p_contact_phone text)
+  p_token text, p_first_name text, p_last_name text, p_display_name text,
+  p_email text, p_contact_phone text, p_password text default null)
 returns jsonb language plpgsql security definer
 set search_path = app, extensions, public, pg_temp as $$
-declare v_t uuid := app.auth(p_token, 'teacher');
+declare
+  v_t uuid := app.auth(p_token, 'teacher'); t app.teachers;
+  v_first text; v_last text; v_display text; v_email text; v_changed boolean;
 begin
+  select * into t from app.teachers where id = v_t;
+  v_first   := app.required(p_first_name, 'deinen Vornamen', 80);
+  v_last    := app.required(p_last_name, 'deinen Nachnamen', 80);
+  v_display := app.clean(p_display_name, 120);
+  v_email   := app.norm_email(p_email);
+  v_changed := v_email <> t.email;
+  if v_changed then
+    if coalesce(p_password, '') = '' then
+      raise exception 'Bitte bestätige die neue E-Mail-Adresse mit deinem aktuellen Passwort.';
+    end if;
+    if t.locked_until is not null and t.locked_until > now() then
+      return jsonb_build_object('error', 'Zu viele Fehlversuche. Bitte versuche es in einigen Minuten erneut.');
+    end if;
+    if not app.secret_matches(p_password, t.password_hash) then
+      -- als JSON-Fehler zurückgeben, damit der Fehlversuch gezählt bleibt
+      perform app.register_failed_login('teachers', v_t);
+      return jsonb_build_object('error', 'Das Passwort ist nicht korrekt. Die E-Mail-Adresse wurde nicht geändert.');
+    end if;
+    if exists (select 1 from app.teachers where email = v_email and id <> v_t) then
+      raise exception 'Mit dieser E-Mail-Adresse ist bereits ein Lehrkräfte-Konto registriert.';
+    end if;
+  end if;
   update app.teachers
-     set contact_name  = app.required(p_contact_name, 'einen Namen', 120),
-         contact_email = app.norm_email(p_contact_email),
-         contact_phone = app.clean(p_contact_phone, 60)
+     set first_name    = v_first,
+         last_name     = v_last,
+         email         = v_email,
+         contact_name  = coalesce(v_display, v_first || ' ' || v_last),
+         contact_email = v_email,
+         contact_phone = app.clean(p_contact_phone, 60),
+         failed_logins = case when v_changed then 0 else failed_logins end
    where id = v_t;
-  return jsonb_build_object('ok', true);
+  return jsonb_build_object('ok', true, 'email_changed', v_changed, 'email', v_email);
 end $$;
 
 -- ---------------------------------------------------------------------
@@ -1289,7 +1322,11 @@ end $$;
 -- ---------------------------------------------------------------------
 update app.teachers set is_admin = true
  where not is_admin
+   and not exists (select 1 from app.teachers a where a.is_admin)  -- nur, solange es noch keine Administration gibt
    and encode(extensions.digest(email, 'sha256'), 'hex') = 'a330a5493f298421ef9f60c6ca2c58f71debfd00139bbf045a55b198945cd075';
+
+-- Seit Profil und Benutzerkonto eins sind, ist die Kontakt-E-Mail immer die Login-Adresse
+update app.teachers set contact_email = email where contact_email is distinct from email;
 
 -- Schnittstelle (PostgREST) über neue Funktionen informieren
 notify pgrst, 'reload schema';

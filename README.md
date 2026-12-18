@@ -48,7 +48,9 @@ Klassen, Praktikumsbesuche, Videocalls und Termine.
 * Button **„Informationen für die besuchende Lehrkraft“** (bei Besuch durch andere Lehrkraft):
   PDF mit Schülerdaten + ab Seite 2 der Gesprächsleitfaden (`assets/gespraechsleitfaden.pdf`)
 * **Kalender** mit Wochenansicht, Navigation zwischen Wochen und **ICS-Export**
-* Profil mit Notfallkontakt (Name und E-Mail Pflicht, Telefon freiwillig)
+* Profil = Benutzerkonto und Notfallkontakt: Vorname, Nachname und E-Mail-Adresse gelten für das ganze Konto
+  (die E-Mail-Adresse auch für die Anmeldung; Änderung nur mit Passwort), dazu ein freiwilliger Anzeigename
+  für die Schüler (z. B. „Frau Muster“) und eine freiwillige Telefonnummer
 * Administration (Reiter „Lehrkräfte“, nur mit Admin-Rechten): Übersicht aller Lehrkräfte und
   Einmal-Codes für Lehrkräfte, die ihr Passwort vergessen haben
 * Klasse löschen (inkl. aller Schülerkonten der Klasse, z. B. am Schuljahresende)

@@ -82,7 +82,7 @@ await teacher.waitForSelector('#login-form');
 await shot(teacher, '01-schueler-login');
 await teacher.click('footer a:has-text("Lehrkräfte-Ansicht")');
 await teacher.click('a:has-text("Benutzerkonto registrieren")');
-const tEmail = `beispiel-${run}@schule.example`;
+let tEmail = `beispiel-${run}@schule.example`;
 await teacher.fill('input[name=first_name]', 'Jana');
 await teacher.fill('input[name=last_name]', 'Beispiel');
 await teacher.fill('input[name=email]', tEmail);
@@ -117,11 +117,40 @@ assert.notEqual(code9, code11);
 log(`Klassen angelegt (9b: ${code9}, E-Phase: ${code11})`);
 
 await teacher.click('.subnav a:has-text("Profil")');
-await teacher.fill('input[name=contact_name]', 'Frau Beispiel');
-await teacher.fill('input[name=contact_phone]', '0561 123456');
+await teacher.waitForSelector('#profile-form');
+// Ohne eigenen Anzeigenamen gilt "Vorname Nachname": das Feld bleibt leer
+assert.equal(await teacher.inputValue('#profile-form input[name=display_name]'), '');
+assert.equal(await teacher.inputValue('#profile-form input[name=email]'), tEmail);
+assert.equal(await teacher.isHidden('#email-confirm'), true);
+await teacher.fill('#profile-form input[name=display_name]', 'Frau Beispiel');
+await teacher.fill('#profile-form input[name=contact_phone]', '0561 123456');
 await teacher.click('#profile-form button[type=submit]');
 await teacher.waitForSelector('.toast:has-text("gespeichert")');
 log('Notfallkontakt gespeichert');
+
+// Profil = Benutzerkonto: Nachname und Login-Adresse ändern (neue Adresse nur mit Passwort)
+const tEmailNew = `jana-${run}@schule.example`;
+await teacher.fill('#profile-form input[name=last_name]', 'Beispiel-Neu');
+await teacher.fill('#profile-form input[name=email]', tEmailNew.toUpperCase());
+assert.equal(await teacher.isVisible('#email-confirm'), true);
+await teacher.click('#profile-form button[type=submit]');
+await teacher.waitForSelector('#profile-form .form-error:has-text("aktuellen Passwort")');
+await teacher.fill('#profile-form input[name=password]', 'falsch123');
+await teacher.click('#profile-form button[type=submit]');
+await teacher.waitForSelector('#profile-form .form-error:has-text("nicht korrekt")');
+await teacher.fill('#profile-form input[name=password]', 'geheim123');
+await teacher.click('#profile-form button[type=submit]');
+await teacher.waitForSelector(`.toast:has-text("${tEmailNew}")`);
+await teacher.waitForFunction((e) => document.querySelector('#profile-form input[name=email]')?.value === e, tEmailNew);
+assert.equal(await teacher.inputValue('#profile-form input[name=last_name]'), 'Beispiel-Neu');
+assert.equal(await teacher.inputValue('#profile-form input[name=display_name]'), 'Frau Beispiel');
+assert.match(await teacher.textContent('.band'), new RegExp(`Jana Beispiel-Neu · ${tEmailNew}`));
+const loginOld = await rpc(teacher, 'teacher_login', { p_email: tEmail, p_password: 'geheim123' });
+assert.match(loginOld.error || '', /falsch/, JSON.stringify(loginOld));
+const loginNew = await rpc(teacher, 'teacher_login', { p_email: tEmailNew, p_password: 'geheim123' });
+assert.ok(loginNew.token, JSON.stringify(loginNew));
+tEmail = tEmailNew;
+log('Profil ändert das Benutzerkonto: Name und Login-Adresse (nur mit Passwort); alte Adresse gilt nicht mehr');
 
 // ---------------------------------------------------------------------
 console.log('Schüler: Registrierung, Klasse, Steckbrief, Klassenteam');
@@ -538,7 +567,10 @@ const tState = await rpc(teacher, 'teacher_get_state', { p_token: await teacher.
 const classId9 = tState.classes.find((c) => c.name === '9b').id;
 const steal = await rpc(student, 'teacher_get_class', { p_token: t2.token, p_class_id: classId9 });
 assert.match(steal.message, /nicht gefunden/);
-log(`Schüler-Token gilt nicht als Lehrkraft; fremde Lehrkraft sieht keine Klassen anderer (${cls9})`);
+// Eine Login-Adresse kann nicht doppelt vergeben werden, auch nicht über das Profil
+const dup = await rpc(student, 'teacher_update_profile', { p_token: t2.token, p_first_name: 'Eva', p_last_name: 'Fremd', p_display_name: '', p_email: tEmail, p_contact_phone: '', p_password: 'passwort1' });
+assert.match(dup.message || '', /bereits ein Lehrkräfte-Konto/, JSON.stringify(dup));
+log(`Schüler-Token gilt nicht als Lehrkraft; fremde Lehrkraft sieht keine Klassen anderer, übernimmt keine Login-Adresse (${cls9})`);
 
 await gotoClasses(teacher);
 await teacher.click('a.class-card:has-text("E-Phase")');

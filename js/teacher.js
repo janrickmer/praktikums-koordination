@@ -1219,18 +1219,33 @@ async function renderProfile(main) {
   if (isStale(tok)) return;
   headerFor(state.teacher);
   const t = state.teacher;
+  // Der Anzeigename steht nur im Feld, wenn er vom Namen des Kontos abweicht (sonst gilt "Vorname Nachname")
+  const defaultName = `${t.first_name} ${t.last_name}`;
+  const displayName = t.contact_name === defaultName ? '' : t.contact_name;
   render(main, html`
     ${band({ tabs: subnav('profile'), title: 'Profil & Notfallkontakt', sub: `${t.first_name} ${t.last_name} · ${t.email}` })}
     <div class="wrap page-body"><div class="narrow narrow--wide stack-lg">
       <section class="sheet">
-        <h2 class="sheet__title">Kontaktinformationen für Notfälle</h2>
-        <p class="muted">Diese Angaben erscheinen bei allen Schülerinnen und Schülern deiner Klassen im Praktikums-Dashboard unter
-          „Kontaktinformationen für Notfälle“. Der Name wird außerdem beim Praktikumsbesuch bzw. Videocall angezeigt.</p>
+        <h2 class="sheet__title">Benutzerkonto und Notfallkontakt</h2>
+        <p class="muted">Vorname, Nachname und E-Mail-Adresse gehören zu deinem Benutzerkonto; mit der E-Mail-Adresse meldest
+          du dich an. Deine Schülerinnen und Schüler sehen Anzeigename, E-Mail-Adresse und Telefonnummer unter
+          „Kontaktinformationen für Notfälle“.</p>
         <form id="profile-form" class="form" novalidate>
-          <label class="field"><span>Name <small>(Pflicht, z. B. „Frau Muster“ oder „Jana Muster“)</small></span>
-            <input name="contact_name" value="${t.contact_name}" required maxlength="120"></label>
-          <label class="field"><span>E-Mail-Adresse <small>(Pflicht)</small></span>
-            <input type="email" name="contact_email" value="${t.contact_email}" required maxlength="200"></label>
+          <div class="grid-2">
+            <label class="field"><span>Vorname</span>
+              <input name="first_name" value="${t.first_name}" autocomplete="given-name" required maxlength="80"></label>
+            <label class="field"><span>Nachname</span>
+              <input name="last_name" value="${t.last_name}" autocomplete="family-name" required maxlength="80"></label>
+          </div>
+          <label class="field"><span>Anzeigename für Schülerinnen und Schüler <small>(freiwillig, z. B. „Frau Muster“; leer: „${defaultName}“)</small></span>
+            <input name="display_name" value="${displayName}" maxlength="120" placeholder="${defaultName}"></label>
+          <label class="field"><span>Dienstliche E-Mail-Adresse <small>(zugleich deine Anmeldung)</small></span>
+            <input type="email" name="email" value="${t.email}" autocomplete="email" required maxlength="200"></label>
+          <div id="email-confirm" class="reveal" hidden>
+            <label class="field"><span>Aktuelles Passwort <small>(zur Bestätigung der neuen E-Mail-Adresse)</small></span>
+              <input type="password" name="password" autocomplete="current-password"></label>
+            <p class="small muted">Nach dem Speichern meldest du dich mit der neuen E-Mail-Adresse an.</p>
+          </div>
           <label class="field"><span>Telefonnummer <small>(freiwillig)</small></span>
             <input type="tel" name="contact_phone" value="${t.contact_phone ?? ''}" maxlength="60"></label>
           <p class="form-error" hidden></p>
@@ -1249,12 +1264,24 @@ async function renderProfile(main) {
       </section>
     </div></div>`);
   const pf = $('#profile-form');
+  // Passwortfeld nur zeigen, wenn die E-Mail-Adresse (= Login) geändert wird
+  const emailChanged = () => pf.email.value.trim().toLowerCase() !== t.email;
+  const confirmBox = $('#email-confirm');
+  pf.email.addEventListener('input', () => {
+    confirmBox.hidden = !emailChanged();
+    if (confirmBox.hidden) pf.password.value = '';
+  });
   pf.addEventListener('submit', (e) => {
     e.preventDefault();
     submitting(pf, async () => {
       const v = formValues(pf);
-      await rpc('teacher_update_profile', T({ p_contact_name: v.contact_name, p_contact_email: v.contact_email, p_contact_phone: v.contact_phone }));
-      toast('Deine Kontaktinformationen wurden gespeichert.');
+      const res = await rpc('teacher_update_profile', T({
+        p_first_name: v.first_name, p_last_name: v.last_name, p_display_name: v.display_name,
+        p_email: v.email, p_contact_phone: v.contact_phone, p_password: emailChanged() ? v.password : null,
+      }));
+      toast(res.email_changed
+        ? `Gespeichert. Melde dich ab jetzt mit ${res.email} an.`
+        : 'Dein Benutzerkonto und dein Notfallkontakt wurden gespeichert.');
       if (!isStale(tok)) await renderProfile(main);
     });
   });
