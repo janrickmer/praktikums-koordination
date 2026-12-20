@@ -6,6 +6,8 @@ Klassen, Praktikumsbesuche, Videocalls und Termine.
 
 * **Webseite (statisch):** GitHub Pages – HTML, CSS, JavaScript, keine Build-Schritte
 * **Datenbank:** [Supabase](https://supabase.com) (PostgreSQL), angesprochen direkt aus dem Browser
+* **Später geplant:** Umzug auf einen eigenen Server mit Ende-zu-Ende-Verschlüsselung – zurückgestellt bis nach dem
+  Umzug von Unterricks; Konzept in [`docs/IONOS-UMZUG.md`](docs/IONOS-UMZUG.md)
 
 > GitHub Pages kann nur feste Dateien ausliefern und selbst keine Daten speichern.
 > Damit Lehrkräfte die Eingaben ihrer Schüler sehen können, braucht es eine
