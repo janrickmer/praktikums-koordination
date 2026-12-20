@@ -1,0 +1,42 @@
+# Hält das Supabase-Projekt des Praktikumsportals wach.
+#
+# Kostenlose Supabase-Projekte werden nach einer Woche ohne Nutzung pausiert,
+# zum Beispiel in den Ferien. Diese Aufgabe ruft deshalb einmal am Tag die
+# Datenbankfunktion "logout" mit einem Fantasie-Schlüssel auf. Sie findet
+# keine Sitzung, ändert nichts und überträgt keine Personendaten.
+#
+# Adresse und Schlüssel stehen absichtlich hier und nicht in js/config.js,
+# damit der Umbau für den IONOS-Server diese Aufgabe nicht unterbricht.
+# Beide Werte sind öffentlich (sie stehen auch in der veröffentlichten Seite).
+#
+# Nach dem Umzug auf den IONOS-Server wird diese Datei gelöscht.
+name: Supabase wachhalten
+
+on:
+  schedule:
+    - cron: '17 4 * * *'   # täglich um 04:17 UTC (05:17 Uhr MEZ)
+  workflow_dispatch:       # Knopf "Run workflow" zum Testen
+
+permissions: {}
+
+jobs:
+  wachhalten:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      SUPABASE_URL: https://ybwpfcbvdlaelqucslud.supabase.co
+      SUPABASE_KEY: sb_publishable_P4Vl2b_qWPU9pR4uAP7WVg_WIn4OekB
+    steps:
+      - name: Datenbank einmal aufrufen
+        run: |
+          antwort=$(curl --fail-with-body -sS -m 30 \
+            --retry 3 --retry-delay 20 --retry-all-errors \
+            -X POST "$SUPABASE_URL/rest/v1/rpc/logout" \
+            -H "apikey: $SUPABASE_KEY" \
+            -H "Content-Type: application/json" \
+            -d '{"p_token":"wachhalten"}')
+          echo "Antwort: $antwort"
+          if ! printf '%s' "$antwort" | grep -Eq '"ok": ?true'; then
+            echo "::error::Supabase hat nicht wie erwartet geantwortet. Ist das Projekt pausiert?"
+            exit 1
+          fi
