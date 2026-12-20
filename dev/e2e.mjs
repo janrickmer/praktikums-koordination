@@ -572,6 +572,34 @@ const dup = await rpc(student, 'teacher_update_profile', { p_token: t2.token, p_
 assert.match(dup.message || '', /bereits ein Lehrkräfte-Konto/, JSON.stringify(dup));
 log(`Schüler-Token gilt nicht als Lehrkraft; fremde Lehrkraft sieht keine Klassen anderer, übernimmt keine Login-Adresse (${cls9})`);
 
+// Passwort-Anfragen: Eine fremde Lehrkraft übernimmt kein Schülerkonto über eine Anfrage an ihre eigene Klasse
+const falle = await rpc(student, 'teacher_create_class', { p_token: t2.token, p_grade: '9', p_name: 'Falle' });
+assert.ok(falle.join_code, JSON.stringify(falle));
+const noraEmail = `nora-${run}@schule.example`;
+const nora = await rpc(student, 'student_register', { p_site_password: SITE_PW, p_first_name: 'Nora', p_last_name: 'Neu', p_email: noraEmail, p_password: 'passwort1' });
+assert.ok(nora.token, JSON.stringify(nora));
+await rpc(student, 'student_request_reset', { p_site_password: SITE_PW, p_email: noraEmail, p_class_code: falle.join_code });
+let evaState = await rpc(student, 'teacher_get_state', { p_token: t2.token });
+assert.equal(evaState.reset_requests.length, 1, 'Anfrage vor dem Beitritt erreicht die Lehrkraft des Klassencodes');
+const noraId = evaState.reset_requests[0].student_id;
+const joined = await rpc(student, 'student_join_class', { p_token: nora.token, p_code: code9 });
+assert.ok(joined.ok, JSON.stringify(joined));
+const grab = await rpc(student, 'teacher_issue_reset_code', { p_token: t2.token, p_student_id: noraId });
+assert.match(grab.message || '', /nicht gefunden/, JSON.stringify(grab));
+evaState = await rpc(student, 'teacher_get_state', { p_token: t2.token });
+assert.equal(evaState.reset_requests.length, 0, 'Anfrage verfällt mit dem Beitritt zu einer anderen Klasse');
+// Konto ohne Klasse, aber mit eigenen Angaben (aus der Klasse entfernt): keine Anfrage über einen fremden Klassencode
+const saved = await rpc(student, 'student_save_profile', { p_token: nora.token, p_data: { company_name: 'Testfirma' } });
+assert.ok(saved.ok, JSON.stringify(saved));
+const removed = await rpc(teacher, 'teacher_remove_student', { p_token: await teacher.evaluate(() => localStorage.getItem('pk_teacher_token')), p_student_id: noraId });
+assert.ok(removed.ok, JSON.stringify(removed));
+await rpc(student, 'student_request_reset', { p_site_password: SITE_PW, p_email: noraEmail, p_class_code: falle.join_code });
+evaState = await rpc(student, 'teacher_get_state', { p_token: t2.token });
+assert.equal(evaState.reset_requests.length, 0, 'keine Anfrage für Konten mit Angaben über fremden Klassencode');
+const grab2 = await rpc(student, 'teacher_issue_reset_code', { p_token: t2.token, p_student_id: noraId });
+assert.match(grab2.message || '', /nicht gefunden/, JSON.stringify(grab2));
+log('Passwort-Anfrage an eine fremde Klasse verfällt beim Beitritt; Konten mit Angaben sind über fremde Klassencodes nicht erreichbar');
+
 await gotoClasses(teacher);
 await teacher.click('a.class-card:has-text("E-Phase")');
 await teacher.click('.danger-zone summary');

@@ -249,6 +249,17 @@ returns boolean language sql stable as $$
     false)
 $$;
 
+-- Hat ein Schülerkonto schon eigene Praktikumsangaben? (Leere Eingaben speichert app.opt als NULL.)
+-- Konten ohne Klasse, aber mit Angaben (z. B. aus einer Klasse entfernt), darf keine fremde
+-- Lehrkraft über eine "Passwort vergessen"-Anfrage übernehmen.
+create or replace function app.student_has_data(s app.students)
+returns boolean language sql immutable as $$
+  select num_nonnulls(s.company_name, s.company_street, s.company_zip, s.company_city, s.distance_km,
+                      s.job_title, s.supervisor_name, s.supervisor_email, s.supervisor_phone,
+                      s.lodging_away, s.lodging_name, s.lodging_relation, s.lodging_contact,
+                      s.class_team, s.mobile_phone) > 0
+$$;
+
 -- Zufallscode aus gut unterscheidbaren Zeichen (ohne 0/O, 1/I/L)
 create or replace function app.random_code(p_len int)
 returns text language plpgsql volatile as $$
@@ -606,7 +617,8 @@ begin
           from app.reset_requests r
           join app.students s on s.id = r.student_id
           join app.classes c on c.id = r.class_id
-         where c.teacher_id = t.id), '[]'::jsonb)
+         where c.teacher_id = t.id
+           and (s.class_id = c.id or (s.class_id is null and not app.student_has_data(s)))), '[]'::jsonb)
   ) into v
   from app.teachers t where t.id = v_t;
   if v is null then
@@ -850,12 +862,17 @@ set search_path = app, extensions, public, pg_temp as $$
 declare
   v_t uuid := app.auth(p_token, 'teacher'); v_class uuid; v_code text; v_exp timestamptz;
 begin
-  -- entweder Schüler der eigenen Klasse oder offene Anfrage an eine eigene Klasse
+  -- entweder Schüler der eigenen Klasse oder offene Anfrage an eine eigene Klasse – Letzteres nur,
+  -- solange das Konto keiner Klasse angehört und noch keine eigenen Angaben enthält
   select st.class_id into v_class from app.students st join app.classes c on c.id = st.class_id
    where st.id = p_student_id and c.teacher_id = v_t;
   if v_class is null then
-    select r.class_id into v_class from app.reset_requests r join app.classes c on c.id = r.class_id
-     where r.student_id = p_student_id and c.teacher_id = v_t;
+    select r.class_id into v_class
+      from app.reset_requests r
+      join app.classes c on c.id = r.class_id
+      join app.students st on st.id = r.student_id
+     where r.student_id = p_student_id and c.teacher_id = v_t
+       and st.class_id is null and not app.student_has_data(st);
   end if;
   if v_class is null then
     raise exception 'Diese Schülerin bzw. dieser Schüler wurde nicht gefunden.';
@@ -940,7 +957,8 @@ begin
   select * into s from app.students where email = lower(btrim(coalesce(p_email, '')));
   if found then
     v_class := s.class_id;
-    if v_class is null and app.norm_code(p_class_code) <> '' then
+    -- Anfrage über einen Klassencode nur für Konten ohne Klasse und ohne eigene Angaben
+    if v_class is null and not app.student_has_data(s) and app.norm_code(p_class_code) <> '' then
       select id into v_class from app.classes where join_code = app.norm_code(p_class_code);
     end if;
     if v_class is not null then
@@ -1089,6 +1107,8 @@ begin
     return jsonb_build_object('error', 'Dieser Code ist nicht bekannt. Bitte prüfe die Eingabe.');
   end if;
   update app.students set class_id = c.id, failed_logins = 0, updated_at = now() where id = v_s;
+  -- Passwort-Anfragen an andere Klassen verfallen mit dem Beitritt
+  delete from app.reset_requests where student_id = v_s and class_id <> c.id;
   return jsonb_build_object('ok', true, 'class', jsonb_build_object('name', c.name, 'grade', c.grade));
 end $$;
 
@@ -1327,6 +1347,13 @@ update app.teachers set is_admin = true
 
 -- Seit Profil und Benutzerkonto eins sind, ist die Kontakt-E-Mail immer die Login-Adresse
 update app.teachers set contact_email = email where contact_email is distinct from email;
+
+-- Veraltete Passwort-Anfragen entfernen: an eine andere als die eigene Klasse, oder für Konten
+-- ohne Klasse, die schon eigene Angaben enthalten (wiederholbar, ohne Datenverlust)
+delete from app.reset_requests r using app.students s
+ where s.id = r.student_id
+   and ((s.class_id is not null and s.class_id <> r.class_id)
+        or (s.class_id is null and app.student_has_data(s)));
 
 -- Schnittstelle (PostgREST) über neue Funktionen informieren
 notify pgrst, 'reload schema';
