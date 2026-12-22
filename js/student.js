@@ -157,7 +157,7 @@ function renderForgot(main) {
       <form id="forgot-form" class="form" novalidate>
         <label class="field"><span>Schulische E-Mail-Adresse</span>
           <input type="email" name="email" autocomplete="username" required></label>
-        <label class="field"><span>Klassencode <small>(nur nötig, falls du noch keiner Klasse beigetreten bist)</small></span>
+        <label class="field"><span>Klassencode <small>(6 Zeichen, von deiner Lehrkraft – nicht das Seitenpasswort; nur nötig, falls du noch keiner Klasse beigetreten bist)</small></span>
           <input name="code" autocomplete="off" class="input-code" maxlength="10"></label>
         <p class="form-error" hidden></p>
         <button type="submit" class="btn btn--primary btn--block">Anfrage an meine Lehrkraft senden</button>
@@ -270,11 +270,32 @@ function renderAccount(main, state) {
 // ---------------------------------------------------------------------
 //  Klasse beitreten
 // ---------------------------------------------------------------------
+// Klassencodes erzeugt der Server mit app.random_code(6): genau 6 Zeichen aus
+// ABCDEFGHJKMNPQRSTUVWXYZ23456789 (ohne I, L, O, 0 und 1). Groß-/Kleinschreibung,
+// Leer- und Sonderzeichen spielen keine Rolle (app.norm_code). Offensichtlich
+// falsche Eingaben fangen wir hier ab – sie zählen dann nicht als Fehlversuch.
+const normCode = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+function joinCodeProblem(input) {
+  const code = normCode(input);
+  const site = normCode(store.get(KEYS.site));
+  if (site && code === site) {
+    return 'Das ist das Passwort für die Seite, nicht der Klassencode. Den Klassencode deiner Klasse bekommst du von deiner Lehrkraft für Politik und Wirtschaft.';
+  }
+  if (code.length !== 6) {
+    return `Der Klassencode hat genau 6 Zeichen – du hast ${code.length} eingegeben. Bitte prüfe die Eingabe.`;
+  }
+  if (/[ILO01]/.test(code)) {
+    return 'Im Klassencode kommen die Zeichen I, L, O, 0 und 1 nicht vor. Bitte prüfe, ob du ein Zeichen verwechselt hast.';
+  }
+  return null;
+}
+
 function renderJoin(main, state) {
-  render(main, authPage('Deiner Klasse beitreten', `Willkommen, ${state.student.first_name}! Gib den Code ein, den du von deiner Lehrkraft für Politik und Wirtschaft bekommen hast.`, html`
+  render(main, authPage('Deiner Klasse beitreten', `Willkommen, ${state.student.first_name}! Du bist angemeldet. Jetzt fehlt nur noch der Klassencode, den du von deiner Lehrkraft für Politik und Wirtschaft bekommen hast.`, html`
     <form id="join-form" class="sheet form" novalidate>
       <label class="field"><span>Klassencode</span>
-        <input name="code" class="input-code input-code--large" autocomplete="off" required maxlength="10" placeholder="z. B. K7M2PX" autofocus></label>
+        <input name="code" class="input-code input-code--large" autocomplete="off" required maxlength="10" placeholder="z. B. K7M2PX" aria-describedby="join-hint" autofocus></label>
+      <p class="hint" id="join-hint">Der Klassencode hat 6 Zeichen, zum Beispiel K7M2PX. Er ist <strong>nicht</strong> das Passwort für die Seite und auch nicht dein eigenes Passwort. Hast du noch keinen Klassencode, frag deine Lehrkraft für Politik und Wirtschaft.</p>
       <p class="form-error" hidden></p>
       <button type="submit" class="btn btn--primary btn--block">Beitreten</button>
     </form>`));
@@ -283,8 +304,18 @@ function renderJoin(main, state) {
     e.preventDefault();
     submitting(form, async () => {
       const v = formValues(form);
-      if (!v.code.trim()) throw new Error('Bitte gib den Code ein.');
-      const res = await rpc('student_join_class', { p_token: token(), p_code: v.code });
+      if (!v.code.trim()) throw new Error('Bitte gib den Klassencode ein.');
+      const problem = joinCodeProblem(v.code);
+      if (problem) throw new Error(problem);
+      let res;
+      try {
+        res = await rpc('student_join_class', { p_token: token(), p_code: v.code });
+      } catch (err) {
+        if (/nicht bekannt/.test(err.message || '')) {
+          throw new Error(`${err.message} Frag im Zweifel deine Lehrkraft für Politik und Wirtschaft nach dem Klassencode deiner Klasse.`);
+        }
+        throw err;
+      }
       toast(`Du bist jetzt der Klasse ${res.class.name} zugeordnet.`);
       go('#/steckbrief?start=1');
     });

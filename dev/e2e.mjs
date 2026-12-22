@@ -165,13 +165,28 @@ await student.fill('input[name=password]', 'schueler1');
 await student.fill('input[name=password2]', 'schueler1');
 await student.click('#register-form button[type=submit]');
 await student.waitForSelector('#join-form');
+await student.waitForSelector('#join-hint:has-text("nicht das Passwort für die Seite")');
+// Seitenpasswort statt Klassencode: eigener Hinweis, ohne Anfrage an den Server
+await student.fill('#join-form input[name=code]', SITE_PW.toUpperCase()); // Feld hat maxlength 10
+await student.click('#join-form button[type=submit]');
+await student.waitForSelector('#join-form .form-error:has-text("Das ist das Passwort für die Seite")');
+// falsche Länge und verwechselbare Zeichen
+await student.fill('#join-form input[name=code]', 'ABC');
+await student.click('#join-form button[type=submit]');
+await student.waitForSelector('#join-form .form-error:has-text("genau 6 Zeichen – du hast 3")');
 await student.fill('#join-form input[name=code]', 'FALSCH');
 await student.click('#join-form button[type=submit]');
+await student.waitForSelector('#join-form .form-error:has-text("I, L, O, 0 und 1")');
+// gültig aussehender, aber unbekannter Code: Antwort des Servers mit Zusatz
+const unbekannt = [code9, code11].includes('ZZZZZZ') ? 'YYYYYY' : 'ZZZZZZ';
+await student.fill('#join-form input[name=code]', unbekannt);
+await student.click('#join-form button[type=submit]');
 await student.waitForSelector('#join-form .form-error:has-text("nicht bekannt")');
+await student.waitForSelector('#join-form .form-error:has-text("Frag im Zweifel deine Lehrkraft")');
 await student.fill('#join-form input[name=code]', code9.toLowerCase());
 await student.click('#join-form button[type=submit]');
 await student.waitForSelector('#steckbrief-form');
-log('Schüler registriert und Klasse beigetreten (falscher Code abgewiesen)');
+log('Schüler registriert und Klasse beigetreten (Seitenpasswort, falsche Länge, verwechselbare Zeichen und unbekannter Code abgewiesen)');
 
 await student.fill('input[name=company_name]', 'Autohaus Kassel GmbH');
 await student.fill('input[name=company_street]', 'Werkstraße 5');
